@@ -5826,3 +5826,40 @@ Change: `BreakoutConfig.sell_limit_points=50.0` on Gold only; both entry routes 
 Basis, stated honestly: the 21y replay does not support it (Gold SELL has no edge under any exit since 2016). The trial rests on 2026-05→11 (≈1R target +5…+9R vs trail on 15–30 Gold shorts) and on shadow #554 (peak +98 pts, closed −43 pts). Trades after this commit are a new era for Gold shorts in the journal. Judged by the forward-scoring rule above.
 
 **TODO next session (user, 2026-11-27):** look at the equivalent for the other breakout markets. Start from `scripts/score_breakout_exits.py` output per market; a points target does not transfer (FX/Crude/indices have different scales), so express it in R or ATR; other-market LONGS lose under every exit since May, so the candidates are other-market SHORTS (target 1R / break-even 1R were ahead since May, small samples).
+
+---
+
+# 2026-12-01 — Intraday 9 EMA / 20 SMA "zone" pullback on S&P and NASDAQ (video idea, user request)
+
+**Question.** A video trader buys pullbacks into the area between a rising 9 EMA and 20 SMA (1–2 min charts 09:30–10:00 ET, 2–5 min 10:00–12:00 ET; 200 SMA on 1h/D/W as levels). Does a zone entry have any forward edge on the two US indices the bot trades?
+
+**Sub-questions.** (1) Does price move further in the trend direction after a zone touch than after any other bar in the same window? (2) Does a simple trade built on it make money after IG spread? (3) Is cost/R inside the ≤0.10R gate? (4) Is the answer the same in both halves and both markets?
+
+**Competing hypotheses.** H1 the zone entry carries edge beyond being in an uptrend. H2 any forward drift is just the trend state/market drift (zone adds nothing). H3 no drift at all at this horizon (as with the 5m momentum signal, n=1,078), and spread makes it negative.
+
+**PRE-REGISTRATION (written before any data is pulled).**
+- Data: Yahoo, last 60 days, continuous futures ES=F and NQ=F (IG's 24h index price follows these). Primary frame 5m. Times in America/New_York.
+- Indicators on closed bars: EMA9, SMA20, ATR14.
+- Long setup at bar t: EMA9 > SMA20; SMA20[t] > SMA20[t-3]; EMA9[t] > EMA9[t-1]; low[t] ≤ EMA9[t] (touched the zone); close[t] ≥ SMA20[t] (held the 20); low[t-1] > EMA9[t-1] (first touch of this pullback). Short = mirror image.
+- Entry: open of bar t+1, only if that bar starts inside the window. PRIMARY window 10:00–12:00 ET (15:00–17:00 UK).
+- Trade: stop = min(low[t], SMA20[t]) − 0.5×ATR14; target 2R; stop assumed first if both hit in one bar; flat at 15:55 ET; one position per market at a time. Cost = one full measured trading-hours spread per round trip (S&P 0.61 pt, NASDAQ 2.28 pt); no slippage charged (flatters the idea).
+- Edge metric independent of the exit: forward move over 60 min from entry, in ATR14 units, signed by direction; control = every bar in the same window (long-signed), and a second control = bars in the same trend state that are not signals.
+- PRIMARY arm: LONGS, 5m, 10:00–12:00, S&P + NASDAQ pooled. Significance by resampling whole days (the two markets move together, so days are the unit).
+- **Pass needs ALL of:** (a) pooled net mean R > 0 with the 95% day-bootstrap range excluding 0; (b) 60-min forward move of zone entries above the all-bars control, day-bootstrap range of the difference excluding 0; (c) net R positive in both 30-day halves and in both markets; (d) median cost ≤ 0.10R.
+- A pass earns forward shadow logging only, never a live change (60 days cannot contain a regime). A fail closes it; no variants.
+- Secondary, descriptive only, cannot rescue a fail: shorts; 2m bars in 10:00–12:00; 2m bars in 09:30–10:00.
+- Known limits: 60 days = one regime; futures ≠ IG fills; ATR at 10:00 includes quiet pre-open bars.
+
+**RESULT (run 2026-12-01, `scripts/sma_zone_intraday_test.py`, bars cached in `data/yahoo_intraday/`). FAIL — closed.**
+Yahoo gave 50 sessions of 5m (09-22 → 12-01) and only 27 sessions of 2m (10-22 → 12-01).
+
+Primary arm (LONG, 5m, 10:00–12:00 ET, pooled): n=56 trades on 34 days, win 38%, gross +0.106R, net +0.072R (+4.0R total), day-bootstrap range −0.33 … +0.51.
+- (a) net R range excludes 0: **FAIL**.
+- (b) 60-min forward move: zone entries −0.149 ATR (n=84) vs all bars +0.010 (n=2,400) vs same trend not in zone −0.091 (n=711); difference −0.159, range −0.75 … +0.41: **FAIL** (wrong sign, not significant).
+- (c) both halves positive (+0.046R / +0.097R) but NASDAQ −0.025R (S&P +0.183R, n=26): **FAIL**.
+- (d) median cost 0.031R (stop ≈14 S&P pts / ≈97 NASDAQ pts): **PASS**. My prior estimate of ≥0.1R was wrong: the stop behind the 20 SMA is ~1.5× the 5m ATR, not ~1× a 1m ATR.
+
+Secondary (descriptive): 5m shorts −0.123R (n=65). 2m 10:00–12:00 longs +0.010R (n=69), shorts −0.115R (n=65). 2m 09:30–10:00 longs +0.153R (n=24, all of it S&P first half), shorts −0.467R (n=26). The ATR-unit forward figures in the 09:30 window are unusable (ATR there is built from quiet pre-open bars).
+
+**Confidence.** That 60 days show no detectable edge: HIGH. That the idea has no edge at all: MEDIUM-LOW (50 sessions, one regime, ranges ±0.4R wide; an edge of +0.1R could hide in this). Supported hypothesis: H2/H3 — the zone touch adds nothing over being in the window; the small positive long P&L is S&P drift on 26 trades. Longs positive / shorts negative in every arm = the market rose over the sample.
+**Open.** Stock-selection part of the video (not testable on indices); the 200 SMA level part (not tested). **Next.** None; no variants per the pre-registration.
