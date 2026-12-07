@@ -126,7 +126,7 @@ class TestDeployGateWiring(unittest.TestCase):
         upstream repo for a SHA that exists only in the fork, which 404s, which
         fails the gate closed — a permanently blocked deploy path.
         """
-        for name in ("rebuild-watcher.sh", "watchdog.sh"):
+        for name in ("rebuild-watcher.sh", "watchdog.sh", "daily_check.sh"):
             code = "\n".join(ln for ln in (REPO / name).read_text().splitlines()
                              if not ln.lstrip().startswith("#"))
             self.assertNotIn('BOT_DIR="/root/', code,
