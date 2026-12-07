@@ -949,14 +949,13 @@ def run_daily_screen(periodic: bool = False) -> None:
     """Run the market screener using streaming data (zero API cost — streaming only).
 
     Two cadences (2026-06-12, intra-cycle-surger fix):
-      - 6 session-aligned full screens (periodic=False) → full log dump + full
-        Telegram report, the usual briefings.
+      - 6 session-aligned full screens (periodic=False) → full log dump.
       - a frequent re-screen (periodic=True, every 30 min) → catches a market
         whose score crosses the top-N cutoff BETWEEN the 4-hourly screens (e.g.
         NASDAQ surging 52→70 mid-morning, missed until the next scheduled screen).
-        Stays SILENT when the active set is unchanged (one log line, no Telegram —
-        HDD/noise-safe); only on an actual active-set change does it dump + send a
-        concise "active markets updated" alert.
+        Logs ONE line when the active set is unchanged (HDD-safe); only on an
+        actual active-set change does it dump the board to the log.
+    Neither cadence sends to Telegram any more — see the note at the end.
     """
     if not screener or not stream_service:
         return
@@ -1001,29 +1000,11 @@ def run_daily_screen(periodic: bool = False) -> None:
     for s in inactive[:5]:
         logger.info(f"  [OFF] {s.name}: {s.score}/100 — {s.reason}")
 
-    if not telegram_loop:
-        return
-
-    if periodic:
-        # Concise change alert — only the deltas, not the full board.
-        added = sorted((s for s in scores if s.epic in new_active - prev_active),
-                       key=lambda s: -s.score)
-        removed = sorted((s for s in scores if s.epic in prev_active - new_active),
-                         key=lambda s: -s.score)
-        lines = ["🔄 <b>Active markets updated</b> (intra-cycle)"]
-        for s in added:
-            lines.append(f"➕ {s.name} ({s.score})")
-        for s in removed:
-            lines.append(f"➖ {s.name} ({s.score})")
-        lines.append(f"<i>{len(new_active)} active</i>")
-        msg = "\n".join(lines)
-    else:
-        msg = screener.get_scores_text()
-
-    asyncio.run_coroutine_threadsafe(
-        telegram.send_notification(msg, parse_mode="HTML"),
-        telegram_loop,
-    )
+    # No Telegram push (removed 2026-12-07). Since the 09-09 and
+    # 10-30 demotions every market except Gold is in a shadow mode, so the
+    # active set no longer decides any live trade — yet these pushes were ~22
+    # messages a day (6 full boards + ~16 "Active markets updated"). The log
+    # lines above remain, and /screener shows the board on demand.
 
 
 def on_price_update(epic: str, market: MarketStream) -> None:
