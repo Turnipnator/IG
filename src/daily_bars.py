@@ -82,6 +82,27 @@ def store_daily_bars(epic: str, df: pd.DataFrame, base: Optional[Path] = None) -
     tmp.replace(p)
 
 
+def store_is_behind(bars: pd.DataFrame, expected_date) -> bool:
+    """True when the store holds no bar dated `expected_date` or later — i.e. the
+    refresh that should have written it did not land. Read from the store itself,
+    so it needs no memory of the failed attempt and survives a restart."""
+    if bars is None or len(bars) == 0:
+        return True
+    return pd.Timestamp(bars["date"].iloc[-1]).date() < expected_date
+
+
+def retry_expected_date(now, morning: bool):
+    """The bar date a retry should find in the store, or None when it must not run.
+
+    Evening retries (22:45, 23:00 London) follow the 22:30 Mon-Fri fetch and expect
+    TODAY's bar. The morning retry (07:10) runs the day after, Tue-Sat, and expects
+    YESTERDAY's — Saturday included, so Friday's bar is repaired before Monday."""
+    wd = now.weekday()                      # Mon=0 .. Sun=6
+    if morning:
+        return (now - pd.Timedelta(days=1)).date() if 1 <= wd <= 5 else None
+    return now.date() if wd <= 4 else None
+
+
 def refresh_daily_bars(client, epic: str, min_bars: int, base: Optional[Path] = None) -> pd.DataFrame:
     """Fetch DAY bars from IG (seed-size if the store is thin, else a small top-up),
     merge into the store and return the merged frame. Bypasses the shared price

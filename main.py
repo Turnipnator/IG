@@ -1913,6 +1913,48 @@ def refresh_daily_trend_bars(boot: bool = False) -> None:
             logger.warning(f"[DAILY-STORE] {m.name}: bar refresh failed: {e}")
 
 
+def retry_daily_trend_bars(morning: bool = False) -> None:
+    """Re-fetch DAY bars ONLY for markets whose 22:30 refresh did not land (2026-12-07).
+
+    The 22:30 fetch failed with IG's `error.price-history.io-error` 5 times in 140
+    (Gold on 12-02, all four markets on 12-04) and nothing retried, so those bars
+    were never evaluated — with a position open that is a skipped exit check.
+    22:45 and 23:00 land before the 23:15 decision; 07:10 lands before the 07:15
+    catch-up, which decides but never fetches.
+
+    ALLOWANCE. Zero when the store is current. Otherwise REFRESH_POINTS (5) per
+    stale market per run: at most 4 markets x 3 runs = 60 points on the worst day.
+    A THIN store is skipped, never seeded from here — a seed is ~130 points and
+    belongs to the boot path. A market holiday looks like a failure and spends
+    that same bounded amount finding nothing."""
+    if not client:
+        return
+    expected = daily_bars.retry_expected_date(datetime.now(), morning)
+    if expected is None:
+        return
+    still_behind = []
+    for m, need in _daily_store_targets():
+        try:
+            have = daily_bars.load_daily_bars(m.epic)
+            if not daily_bars.store_is_behind(have, expected):
+                continue
+            if len(have) < need:
+                logger.info(f"[DAILY-STORE] {m.name}: store thin ({len(have)}/{need}) — retry skipped, boot seeds it")
+                continue
+            logger.info(f"[DAILY-STORE] {m.name}: no bar for {expected} in store — retrying the DAY fetch")
+            rate_limiter.wait_if_needed()
+            got = daily_bars.refresh_daily_bars(client, m.epic, need)
+            if daily_bars.store_is_behind(got, expected):
+                still_behind.append(m.name)
+        except Exception as e:
+            logger.warning(f"[DAILY-STORE] {m.name}: bar retry failed: {e}")
+            still_behind.append(m.name)
+    if still_behind and morning:
+        # Last attempt. Say so once: these bars will not be evaluated.
+        _daily_trend_notify(f"⚠️ Daily bars still missing for {expected} after retries: "
+                            f"{', '.join(still_behind)}. That day's daily-trend check was skipped.")
+
+
 def _daily_store_targets() -> list:
     """(market, bars needed) for every market whose once-a-day strategy reads the IG
     DAY-bar store: daily-trend needs its channel + ATR (~56), pullback needs its
@@ -4872,6 +4914,11 @@ async def main_async():
         # 22:30 Mon-Fri fetch+store; 23:15 Sun-Thu decide+trade after the reopen
         # (Sunday acts on Friday's stored bar); 07:15 catch-up, idempotent per bar.
         schedule.every().day.at("22:30").do(refresh_daily_trend_bars)
+        # Retries for a 22:30 fetch that failed: they fetch only for a market whose
+        # store is missing the expected bar, so a normal day costs no allowance.
+        schedule.every().day.at("22:45").do(retry_daily_trend_bars)
+        schedule.every().day.at("23:00").do(retry_daily_trend_bars)
+        schedule.every().day.at("07:10").do(retry_daily_trend_bars, morning=True)
         schedule.every().day.at("23:15").do(run_daily_trend)
         schedule.every().day.at("07:15").do(run_daily_trend)
         # Pullback (2026-09-09, sweep 2): US cash close is 21:00 London year-round

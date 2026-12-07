@@ -234,6 +234,11 @@ class TestRoutingAndCoexistence(unittest.TestCase):
         self.assertIn('schedule.every().day.at("23:15").do(run_daily_trend)', self.src)
         self.assertIn('schedule.every().day.at("07:15").do(run_daily_trend)', self.src)
 
+    def test_retries_scheduled_before_each_decision(self):
+        self.assertIn('schedule.every().day.at("22:45").do(retry_daily_trend_bars)', self.src)
+        self.assertIn('schedule.every().day.at("23:00").do(retry_daily_trend_bars)', self.src)
+        self.assertIn('schedule.every().day.at("07:10").do(retry_daily_trend_bars, morning=True)', self.src)
+
     def test_risk_helper_and_cap(self):
         import main
         self.assertAlmostEqual(main._daily_trend_risk_gbp(1.0, 158.0), 158.0)
@@ -310,6 +315,115 @@ class TestDailyCommand(unittest.TestCase):
         update, msg = edited_update()
         asyncio.run(self.bot.mode_command(update, SimpleNamespace(args=[])))
         self.assertIn("daily-trend: `live`", msg.replies[0])
+
+
+class TestDailyBarRetry(unittest.TestCase):
+    """A failed 22:30 fetch is retried — and ONLY a failed one, because every
+    fetch spends weekly allowance."""
+
+    MON = pd.Timestamp("2026-12-07 22:45").to_pydatetime()     # a Monday
+
+    def bars(self, last, n=80):
+        return pd.DataFrame({"date": pd.date_range(end=last, periods=n, freq="D"),
+                             "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 0})
+
+    # ---- pure helpers
+    def test_store_is_behind(self):
+        day = self.MON.date()
+        self.assertTrue(daily_bars.store_is_behind(self.bars("2026-12-04"), day))
+        self.assertFalse(daily_bars.store_is_behind(self.bars("2026-12-07"), day))
+        self.assertFalse(daily_bars.store_is_behind(self.bars("2026-12-08"), day))
+        self.assertTrue(daily_bars.store_is_behind(pd.DataFrame(columns=daily_bars.COLUMNS), day))
+
+    def test_evening_retry_expects_today_on_weekdays_only(self):
+        exp = lambda s: daily_bars.retry_expected_date(pd.Timestamp(s).to_pydatetime(), morning=False)  # noqa: E731
+        self.assertEqual(str(exp("2026-12-07 22:45")), "2026-12-07")   # Mon
+        self.assertEqual(str(exp("2026-12-11 23:00")), "2026-12-11")   # Fri
+        self.assertIsNone(exp("2026-12-12 22:45"))                     # Sat
+        self.assertIsNone(exp("2026-12-13 22:45"))                     # Sun
+
+    def test_morning_retry_expects_yesterday_tue_to_sat(self):
+        exp = lambda s: daily_bars.retry_expected_date(pd.Timestamp(s).to_pydatetime(), morning=True)  # noqa: E731
+        self.assertEqual(str(exp("2026-12-08 07:10")), "2026-12-07")   # Tue -> Mon's bar
+        self.assertEqual(str(exp("2026-12-12 07:10")), "2026-12-11")   # Sat -> Fri's bar
+        self.assertIsNone(exp("2026-12-13 07:10"))                     # Sun
+        self.assertIsNone(exp("2026-12-07 07:10"))                     # Mon
+
+    # ---- the job, through main, with the store and client faked
+    def run_retry(self, stores, fetch_result, now=None, morning=False, need=56):
+        import main
+        markets = [SimpleNamespace(epic=e, name=e) for e in stores]
+        fetched, notes = [], []
+
+        def fake_refresh(client, epic, min_bars):
+            fetched.append(epic)
+            return fetch_result.get(epic, stores[epic])
+
+        class FakeDT:
+            @staticmethod
+            def now():
+                return now or self.MON
+
+        with mock.patch.object(main, "client", object()), \
+             mock.patch.object(main, "rate_limiter", SimpleNamespace(wait_if_needed=lambda: None)), \
+             mock.patch.object(main, "datetime", FakeDT), \
+             mock.patch.object(main, "_daily_store_targets", lambda: [(m, need) for m in markets]), \
+             mock.patch.object(main.daily_bars, "load_daily_bars", lambda epic: stores[epic]), \
+             mock.patch.object(main.daily_bars, "refresh_daily_bars", fake_refresh), \
+             mock.patch.object(main, "_daily_trend_notify", notes.append):
+            main.retry_daily_trend_bars(morning=morning)
+        return fetched, notes
+
+    def test_no_fetch_at_all_when_every_store_is_current(self):
+        stores = {"A": self.bars("2026-12-07"), "B": self.bars("2026-12-07")}
+        self.assertEqual(self.run_retry(stores, {}), ([], []))
+
+    def test_only_the_stale_market_is_fetched_once(self):
+        stores = {"A": self.bars("2026-12-07"), "B": self.bars("2026-12-04")}
+        fetched, notes = self.run_retry(stores, {"B": self.bars("2026-12-07")})
+        self.assertEqual(fetched, ["B"])
+        self.assertEqual(notes, [])
+
+    def test_weekend_evening_does_nothing(self):
+        sat = pd.Timestamp("2026-12-12 22:45").to_pydatetime()
+        self.assertEqual(self.run_retry({"A": self.bars("2026-12-04")}, {}, now=sat), ([], []))
+
+    def test_thin_store_is_never_seeded_from_a_retry(self):
+        # A seed is ~130 points; the retry's ceiling is 5 per market.
+        fetched, _ = self.run_retry({"A": self.bars("2026-12-04", n=10)}, {})
+        self.assertEqual(fetched, [])
+
+    def test_evening_retry_that_still_fails_stays_quiet(self):
+        fetched, notes = self.run_retry({"A": self.bars("2026-12-04")}, {})
+        self.assertEqual((fetched, notes), (["A"], []))
+
+    def test_morning_retry_that_still_fails_warns_once(self):
+        tue = pd.Timestamp("2026-12-08 07:10").to_pydatetime()
+        stores = {"A": self.bars("2026-12-04"), "B": self.bars("2026-12-04")}
+        fetched, notes = self.run_retry(stores, {"B": self.bars("2026-12-07")}, now=tue, morning=True)
+        self.assertEqual(fetched, ["A", "B"])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("A", notes[0]); self.assertNotIn("B.", notes[0]); self.assertIn("2026-12-07", notes[0])
+
+    def test_morning_retry_that_recovers_is_silent(self):
+        tue = pd.Timestamp("2026-12-08 07:10").to_pydatetime()
+        _, notes = self.run_retry({"A": self.bars("2026-12-04")}, {"A": self.bars("2026-12-07")},
+                                  now=tue, morning=True)
+        self.assertEqual(notes, [])
+
+    def test_retry_uses_the_small_top_up_not_a_seed(self):
+        # The real refresh on a full store asks for REFRESH_POINTS, whatever is missing.
+        calls = []
+        class FakeClient:
+            def get_historical_prices(self, epic, resolution, num_points, use_cache):
+                calls.append(num_points)
+                return None                      # IG io-error
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            daily_bars.store_daily_bars(GOLD, self.bars("2026-12-04"), base)
+            out = daily_bars.refresh_daily_bars(FakeClient(), GOLD, min_bars=56, base=base)
+        self.assertEqual(calls, [daily_bars.REFRESH_POINTS])
+        self.assertTrue(daily_bars.store_is_behind(out, self.MON.date()))
 
 
 if __name__ == "__main__":
