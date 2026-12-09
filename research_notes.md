@@ -5863,3 +5863,34 @@ Secondary (descriptive): 5m shorts −0.123R (n=65). 2m 10:00–12:00 longs +0.0
 
 **Confidence.** That 60 days show no detectable edge: HIGH. That the idea has no edge at all: MEDIUM-LOW (50 sessions, one regime, ranges ±0.4R wide; an edge of +0.1R could hide in this). Supported hypothesis: H2/H3 — the zone touch adds nothing over being in the window; the small positive long P&L is S&P drift on 26 trades. Longs positive / shorts negative in every arm = the market rose over the sample.
 **Open.** Stock-selection part of the video (not testable on indices); the 200 SMA level part (not tested). **Next.** None; no variants per the pre-registration.
+
+---
+
+# 2026-12-09 — v4 review (scheduled 3-month review under GO_LIVE_CRITERIA §6)
+
+**Question.** Three months after the v3 review (09-09): does any live arm pass or breach the pre-committed gates, is any shadow arm promotable, and do the forward exit scores or the Gold-short trial support a change?
+
+**Sub-questions.** (1) Live record per arm, bucketed by config era. (2) Gates G1–G4 per live pair. (3) Gold shorts since the 11-18 re-open and the 11-27 target. (4) Shadow book per market and direction. (5) Forward exit scoring against its fixed rule. (6) Risk budget.
+
+**Hypotheses.** H1: the post-09-09 loss is the retired arms, and the current live set is roughly flat. H2: the current live set is itself losing. H3: a shadow arm has become promotable.
+
+**Evidence (VPS journal, read-only; R = pnl / (size × stop)).**
+- Since 09-09: 37 live trades, −7.05R, −£230.51. By slice: 09-09→10-08 23 trades −£129; 10-08→10-25 6 trades −£85; 10-25→11-02 4 trades +£33; 11-02→11-18 1 trade −£93 (S&P pullback); 11-18→now 3 trades +£43 (Gold shorts).
+- Arms now off produced most of it: GBP/USD SELL 7 trades −6.40R −£144; Gold SELL before BUY-only 8 trades −5.47R −£191; Crude SELL −£39.
+- Gold breakout live, all time: n=19, −1.66R, +£0.42. BUY n=7 +3.48R (none since 09-09; HTF has not been BULLISH). SELL n=12 −5.13R; since the 11-18 re-open n=3 +0.62R (+£42.83); since the 11-27 50-pt target n=1 −1.00R. #379 opened with limit=50 on IG and stopped out before any trail amendment, so "limit survives the first amendment" is still unverified.
+- Gold daily-trend: 0 trades since launch (close 3,759 vs 55-day high 4,376). Pullback: n=4, −0.35R, −£50.32 (S&P 3, NASDAQ 1); both now flat below the SMA200.
+- Gates: no live pair reaches G3 (n≥30). Gold breakout fails G4 on total R (−1.66R) at n=19; Gold SELL also carries the 21y backtest veto (−0.31R, 2016–26). No pair is confirmed, none newly breached beyond what was known.
+- Shadow since 09-09 (breakout-shadow, DAY HTF on indices): pooled BUY n=46 +6.66R (t 0.49), SELL n=126 +4.90R (t 0.26). No pair has n≥30. Largest positives: DXY BUY +12.73R n=10 (closed on cost 10-08), Gold SELL +10.38R n=10, GBP/USD SELL +7.21R n=8 (fails G1). Momentum shadow: BUY n=47 −15.20R (t −2.64), SELL n=111 −10.46R; NASDAQ SELL −12.66R n=24 (t −5.31).
+- Gold SELL, live and shadow disagree over the same period (live since 09-09 n=11 −4.85R; shadow n=10 +10.38R): the sign depends on which weeks each was switched on. Noise, not a finding.
+- Forward exit scoring (entries from 11-27): 13 entries (Gold 1). Rule needs ≥100 pooled and ≥20 Gold. No verdict. Background table unchanged in character: target 2R ahead on other-market shorts (+40.9R, n=193, range +10.9…+70.6), nothing better than the trail on Gold BUY or on live trades.
+- Risk budget: cumulative since 08-19 −£225.66 (lowest −£304.49); since 09-09 −£230.51. The £500 stop has not been reached. Peak-to-trough since 08-19 was −£461.96.
+
+**Confidence.** H1 HIGH for the attribution (the loss sits in arms already switched off). That the current live set has an edge: LOW either way; 8 trades since 10-25, 3 since 11-18. H3 rejected: no shadow pair has 30 trades, and the two largest positives fail on cost.
+
+**Self-critique.** Slicing 37 trades into six eras produces single-digit cells; none supports a decision. The Gold-short trial is being read at n=3. The shadow R uses the shadow resolver's fills, which the 11-27 fidelity note showed differ from a 5m replay.
+
+**Conclusion.** No gate is met and no gate is newly breached. Nothing qualifies for promotion. By the criteria as written, Gold SELL does not qualify (G4 veto) and runs as a user-chosen demo trial. Recommendation: change nothing; keep collecting. Next review at Gold breakout n≥30 or 2027-03-09, whichever is first; the forward exit rule is read again then.
+
+**Decided (user, 2026-12-09).** Gold shorts stay on as the demo trial; no change to anything.
+
+**Open.** TODO from 11-27 (R-based target for other-market shorts) stays parked: forward n=9.
