@@ -5894,3 +5894,76 @@ Secondary (descriptive): 5m shorts −0.123R (n=65). 2m 10:00–12:00 longs +0.0
 **Decided (user, 2026-12-09).** Gold shorts stay on as the demo trial; no change to anything.
 
 **Open.** TODO from 11-27 (R-based target for other-market shorts) stays parked: forward n=9.
+
+---
+
+# 2026-12-14 — VWAP and previous-day High/Low/Close as intraday levels on S&P and NASDAQ (user request)
+
+**Question.** Do the session VWAP and the previous day's high, low and close (PDH/PDL/PDC) act as levels on the two US indices: does price reverse at them, or run once through them, by more than it does at an arbitrary price the same distance away?
+
+**Sub-questions.** (1) After a first touch of each level, is the forward move (signed as a fade) different from zero? (2) Is it different from touches of placebo levels? (3) Does a simple fade or break trade make money after IG spread, inside the ≤0.10R cost gate? (4) Same sign in both halves and both markets? (5) VWAP needs volume, which IG does not publish: does a no-volume average track the real VWAP closely enough to be usable?
+
+**Competing hypotheses.** H1 reversal: price turns at the level (fade-signed forward move > 0, above placebo). H2 continuation: a touch leads to a run through (fade-signed < 0, below placebo). H3 null: the levels are no different from any other price at the same distance; whatever forward move exists is drift or intraday mean-reversion that placebo levels show too.
+
+**PRE-REGISTRATION (written before any price data is pulled; only archive row counts and date span were looked at).**
+- Data A (primary for PDH/PDL/PDC): IG-native 5m candles from the VPS archive, `IX.D.SPTRD.DAILY.IP` and `IX.D.NASDAQ.CASH.IP`, 2026-06-12 → 2026-12-14 (~37k bars each). Timestamps are container time (Europe/London), converted to America/New_York. No volume.
+- Data B (primary for VWAP): Yahoo ES=F and NQ=F 5m with volume, last 60 days (all that is free).
+- Data C (secondary, long sample): Yahoo SPY and QQQ 1h, 730 days.
+- Session = 09:30–16:00 ET. A session is used only if it and the previous session each have ≥70 of 78 bars. PDH/PDL/PDC = previous session's high, low, last close.
+- Unit U = mean of the previous 14 sessions' high−low range (past sessions only). All moves are in U.
+- PD-level touch: side = sign(09:30 open − level); the touch bar is the first bar of the session whose high–low range contains the level; touch bars from 09:30 to 14:55 only; one touch per level per session; entry = next bar's open.
+- VWAP: anchored 09:30, Σ(typical price × volume)/Σ volume over closed bars; the level for bar t is the value through bar t−1. Touch: the previous 6 closes (30 min) all on one side of their own VWAP values, and bar t's range reaches the level; touch bars 10:00–14:55; several per session allowed; entry = next bar's open.
+- Edge metric: forward move from entry over 60 minutes (12 bars), fade-signed (+ = price moved back to the side it came from), in U. 30-minute and to-the-close horizons are reported, descriptive only.
+- Placebo for PD levels: 500 permutations in which each session's level offset (level − open)/U is swapped for another session's offset of the same level type and market; same touch rule. p = share of permutations whose mean is at least as far from the placebo mean as the real one (two-sided).
+- Placebo for VWAP: the same touch rule on VWAP shifted by ±0.15U, ±0.30U, ±0.45U (six placebo lines); the real line is compared with the pooled placebo by resampling whole days.
+- Trades (per level, both directions, so 8 arms): entry as above; FADE = against the approach, BREAK = with it; stop 0.25U from entry; target 0.50U (2R); stop assumed first if both fall in one bar; flat at 15:55; cost = one full spread per round trip (S&P 0.61 pt, NASDAQ 2.28 pt), no slippage. Significance by resampling whole days, both markets pooled (they move together).
+- **An arm passes only with ALL of:** (a) pooled net mean R > 0 with the day-bootstrap range excluding 0 at the 8-arm Bonferroni level (99.375%); (b) the 60-min fade-signed move differs from placebo in the arm's direction, p < 0.00625; (c) net R positive in both halves of the sample and in both markets; (d) median cost ≤ 0.10R.
+- A pass earns forward shadow logging only, never a live change. A fail closes that level; no variants (no other stops, targets, windows, touch rules or bands).
+- Secondary, descriptive, cannot rescue a fail: PD levels on Data B (replication on futures); VWAP proxy (equal-weight average of typical price) on Data A, with its tracking error against real VWAP measured on Data B; Data C hourly — first hourly bar touching a PD level, move from that bar's close to the session close, fade-signed, against the same permutation placebo.
+- Known limits before seeing anything: Data A is six months and one regime; Data B is ~55 sessions; 8 arms; the fixed 0.25U stop is arbitrary; first-touch at 5m resolution cannot see the reaction inside the touch bar; futures volume stands in for the cash index.
+
+**RESULT (run 2026-12-14, `scripts/vwap_pd_levels_test.py`, data in `data/pd_vwap/`). FAIL on all 8 arms — closed.**
+Samples after the completeness and 14-session warm-up rules: Data A 107 S&P / 109 NASDAQ sessions (2026-07-07 → 12-11); Data B only 31 sessions each (10-23 → 12-11); Data C 702 sessions each (2024-02 → 2026-12). Clock check passed (mean S&P 5m range 6.4 pts at 09:25 ET, 15.9 at 09:30).
+
+Primary, PD levels on IG 5m (60-min fade-signed move in U; trades net of spread):
+| Level | Touches | 60m real vs placebo | p | FADE net R | BREAK net R |
+|---|---|---|---|---|---|
+| PDH | 83 | −0.020 vs +0.020 | 0.30 | −0.073 (−0.50…+0.40) | −0.109 (−0.52…+0.34) |
+| PDL | 78 | −0.079 vs −0.023 | 0.14 | −0.318 (−0.67…+0.09) | +0.072 (−0.36…+0.52) |
+| PDC | 94 | +0.052 vs +0.001 | 0.13 | +0.113 (−0.29…+0.54) | −0.105 (−0.47…+0.29) |
+
+Primary, VWAP on futures with volume: 181 touches on 28 days; 60m fade-signed −0.033 vs shifted-line placebo −0.001 (diff −0.032, range −0.094…+0.025, p 0.29). FADE −0.227R (−0.48…+0.07), BREAK +0.112R (−0.19…+0.54; S&P −0.137, NASDAQ +0.318).
+
+Criteria: (a) FAIL in all 8 arms (every range includes 0). (b) FAIL in all (smallest p 0.13 against a 0.00625 bar). (c) passed only by PDL-break and PDC-fade. (d) PASS everywhere, cost 0.02–0.03R (0.25U stop ≈ 16 S&P pts / 109 NASDAQ pts).
+
+Secondary (descriptive):
+- PD levels on futures, 31 sessions (overlaps Data A in time, not independent): same signs for PDC fade (+0.263R, n=28) and PDL break (+0.462R, n=28), ranges ±0.8R.
+- Hourly SPY/QQQ, 702 sessions, touch → session close against placebo: PDH +0.011 vs −0.004 (p 0.55); PDL −0.037 vs −0.029 (p 0.69); PDC −0.016 vs −0.016 (p 1.00). The largest sample shows nothing at any of the three levels, including the two with a positive 5m arm.
+- VWAP proxy without volume: sits 0.03–0.05U from real VWAP on average (2–3 S&P pts), but only 95 of 181 real touches fall on the same bar. On the IG archive (706 touches, 101 days): 60m +0.004 vs placebo +0.015 (p 0.56); FADE −0.086R, BREAK +0.017R (−0.15…+0.20).
+
+**Confidence.** No detectable reaction at PDH/PDL/PDC beyond a placebo price the same distance from the open: MEDIUM-HIGH (three data sets, the 702-session one is flat). No detectable reaction at VWAP: MEDIUM (true-volume sample is 28 days; the 101-day proxy agrees but is not the same line). Fading VWAP touches loses: MEDIUM (negative in both samples, both markets, both halves, but neither range excludes 0 at the Bonferroni level). That none of these has any edge at all: LOW-MEDIUM; ±0.4R ranges on the 5m arms could hide +0.1R.
+
+**Self-critique.** The hourly check measures touch → close, not the 60 minutes after the touch, so it does not directly contradict the 5m PDC number. The 0.25U stop and 2R target were one arbitrary choice. Overlapping VWAP trades were allowed (several touches per session), which inflates n; the day-bootstrap accounts for it. PDL-fade at −0.318R and PDL-break at +0.072R say the same thing as the −0.079U forward move: in this six-month sample price that reached yesterday's low tended to keep going, which a falling stretch of market would also produce.
+
+**Conclusion.** H3 (null) is the best supported. Ruled out at this sample size: a reversal at PDH, PDL or VWAP (signs are wrong or zero), and a continuation edge big enough to see. Not ruled out: a small PDC ("gap fill") fade, positive in both markets and halves but p 0.13 and absent on 702 hourly sessions. **Open.** VWAP with real volume has only 28 days; standard-deviation bands, overnight high/low and weekly levels were not tested and are not variants to try now. **Next.** None. No shadow logging earned. If IG candles keep accumulating, the same script can be re-run unchanged at the 2027-03 review (≈170 sessions) as a pure re-test, not a new search.
+
+## 2026-12-14 (later) — Variant search on the same levels: stops, targets, bands, windows (user request)
+
+The user asked to try other stops, bands and windows, overriding the "no variants" clause above. This is therefore an **exploratory search**, not a confirmation; the rule below was written before running it.
+- Data: Data A only (IG 5m archive; the only 5m sample large enough to split). VWAP = the no-volume average, since IG has no volume; any VWAP survivor is then also checked on Data B with real volume.
+- Grid (432 variants): level family {PDH, PDL, PDC, VWAP, VWAP ±1σ band, VWAP ±2σ band} × direction {fade, break} × stop {0.15U, 0.25U, 0.40U} × exit {target 1R, target 2R, hold to 15:55} × touch window {09:30–10:30, 10:30–13:30, 13:30–14:55, all day}. Bands: σ = running standard deviation of typical price about the session average; touch from the inside only (previous 6 closes inside the band); fade = back toward the average. Everything else (U, first-touch rule, entry at next open, spread cost) as in the pre-registration.
+- Split by date: first 60% of sessions = search, last 40% = holdout. The base configuration's full-sample result has already been seen, so the holdout is not pristine for those 8 cells.
+- Selection: the 5 variants with the highest search-set t (net R per trade), needing search n ≥ 25 and net R > 0.
+- **A selected variant survives only if** on the holdout: net R > 0, the one-sided 95% day-bootstrap lower bound is > 0, and net R is positive in both markets.
+- Global checks, reported whatever the outcome: share of variants positive in each set; rank correlation of search vs holdout net R across variants with n ≥ 25 in both (if performance does not carry over, the grid is noise); family × direction averages.
+- A survivor earns forward shadow logging only. No second grid.
+
+**RESULT (run 2026-12-14, `scripts/vwap_pd_levels_variants.py`; grid saved to `data/pd_vwap/variants_grid.csv`). 0 survivors — closed.**
+Search set 2026-07-07 → 10-07, holdout 10-08 → 12-11 (109 session dates). 432 variants, 324 with n ≥ 25 in both sets.
+- Carry-over: rank correlation of search vs holdout net R across variants **−0.04**. Positive in search 31%, in holdout 49%, in both 14% (15% expected if the two were unrelated). How a variant did in the first three months says nothing about the next two.
+- Top 5 by search t, all VWAP: break, 10:30–13:30, stop 0.40U, target 2R: search +0.187R (n=294, t 3.50) → holdout −0.027R (n=154). Same cell with hold / 1R / 0.25U stop: holdout −0.005R, −0.060R, −0.139R. Fade, 13:30–14:55, 0.40U stop, hold: search +0.200R (n=97) → holdout +0.106R (n=77), lower bound −0.013, S&P −0.002: fails on two counts, narrowly.
+- The mirror image: the best holdout cells (VWAP ±2σ break, +0.16…+0.53R, t ≈ 3) were negative in the search set (down to t −5.06 for one of them). A t of 3 in either half is what the best of 432 overlapping cells looks like.
+- Family × direction averaged over the 9 stop/exit cells (search / holdout): PDC fade +0.053 / +0.207; PDL fade −0.409 / −0.181; PDH fade −0.070 / −0.129; VWAP fade −0.153 / +0.024; VWAP break +0.056 / −0.082; ±1σ fade 0.000 / −0.016; ±2σ fade −0.003 / −0.189; ±2σ break −0.154 / +0.157. Only three keep a sign: PDC fade (positive), PDL fade and PDH fade (negative).
+
+**Confidence.** That no stop/target/band/window setting here has an edge that carries forward: MEDIUM-HIGH for VWAP and bands (hundreds of trades per cell, sign flips between halves); MEDIUM for PD levels (30–60 trades per cell). **Self-critique.** The holdout is 43 sessions and a falling-then-recovering stretch; a real +0.1R edge could fail it. PDC fade is the one family positive in both halves across exits, but it was not among the selected five, was already visible before the split, and the 702-session hourly check shows nothing. VWAP here is the no-volume average.
+**Conclusion.** The variants are noise around zero. Closed; no second grid. PDC fade remains the only thing worth a look when the unchanged script is re-run on the larger archive at the 2027-03 review.
