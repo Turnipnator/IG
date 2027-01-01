@@ -23,6 +23,7 @@ Exit 0 = healthy, exit 1 = unhealthy.
 """
 
 import json
+import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone

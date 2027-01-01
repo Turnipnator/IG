@@ -58,6 +58,21 @@ class TestMarketWindow(unittest.TestCase):
                 self.assertTrue(hc.markets_should_be_open(self._at(iso)))
 
 
+class TestProcessUptime(unittest.TestCase):
+    """Runs the real function: TestCheck stubs it, which hid a missing import."""
+
+    def test_reads_pid_1_start_time(self):
+        with mock.patch("os.stat", return_value=mock.Mock(st_ctime=1000.0)) as stat, \
+             mock.patch.object(hc.time, "time", return_value=1180.0):
+            uptime = hc.process_uptime()
+        stat.assert_called_once_with("/proc/1")
+        self.assertEqual(uptime, timedelta(minutes=3))
+
+    def test_unreadable_proc_returns_none(self):
+        with mock.patch("os.stat", side_effect=FileNotFoundError):
+            self.assertIsNone(hc.process_uptime())
+
+
 class TestCheck(unittest.TestCase):
 
     def setUp(self):
