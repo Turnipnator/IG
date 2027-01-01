@@ -56,7 +56,19 @@ def markets_should_be_open(now_utc: datetime) -> bool:
     UTC, and across 13 markets something is trading essentially all of that
     window. Wide margins on both edges: this decides whether to WAKE SOMEONE,
     so it must not fire on a quiet Friday evening or a Sunday night warm-up.
+
+    Christmas and New Year are the only days every market shuts at once; on any
+    other holiday something still trades. Measured from the candle archive: last
+    candle 2026-12-24 21:00 and 2026-12-31 21:55 UTC, then nothing on the 25th
+    or 1st (the latter raised a false container_unhealthy alert). Boxing Day and
+    2 January are judged normally.
     """
+    month_day = (now_utc.month, now_utc.day)
+    if month_day in ((12, 25), (1, 1)):
+        return False
+    if month_day in ((12, 24), (12, 31)) and now_utc.hour >= 21:
+        return False
+
     weekday = now_utc.weekday()  # Mon=0 .. Sun=6
     if weekday == 5:                                  # Saturday
         return False

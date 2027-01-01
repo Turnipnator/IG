@@ -41,6 +41,22 @@ class TestMarketWindow(unittest.TestCase):
     def test_sunday_late_evening_is_open(self):
         self.assertTrue(hc.markets_should_be_open(self._at("2026-09-20T23:30")))
 
+    def test_christmas_and_new_year_are_closed(self):
+        # 2027-01-01 was a Friday: 200+ failed checks and a false alert.
+        # 2029-12-25 and 2030-01-01 are Tuesdays, with no weekend rule to help.
+        for iso in ("2026-12-24T21:30", "2026-12-25T12:00",
+                    "2026-12-31T22:40", "2027-01-01T00:05", "2027-01-01T15:00",
+                    "2029-12-25T12:00", "2029-12-25T23:55", "2030-01-01T12:00"):
+            with self.subTest(iso):
+                self.assertFalse(hc.markets_should_be_open(self._at(iso)))
+
+    def test_days_around_the_holidays_are_still_watched(self):
+        """A wider exemption would hide a real outage."""
+        for iso in ("2026-12-24T20:30", "2026-12-31T20:30", "2026-12-28T12:00",
+                    "2029-12-26T12:00", "2030-01-02T00:30"):
+            with self.subTest(iso):
+                self.assertTrue(hc.markets_should_be_open(self._at(iso)))
+
 
 class TestCheck(unittest.TestCase):
 
